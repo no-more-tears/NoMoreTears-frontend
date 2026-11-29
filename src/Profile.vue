@@ -8,7 +8,6 @@ import {
   Hammer,
   HeartHandshake,
   ShieldCheck,
-  Check,
   Star,
   ClipboardCheck,
   ImageOff
@@ -32,15 +31,15 @@ const roles = computed(() =>
 )
 
 const role = computed(() => {
-  if (roles.value.some(v => ['0', 'admin', 'administrator', 'platformadministrator'].includes(v))) {
+  if (roles.value.some(v => [import.meta.env.VITE_ROLE_ADMIN || '0', 'admin', 'administrator', 'platformadministrator'].includes(v))) {
     return 'admin'
   }
 
-  if (roles.value.some(v => ['1', 'support', 'platformsupport'].includes(v))) {
+  if (roles.value.some(v => [import.meta.env.VITE_ROLE_SUPPORT || '1', 'support', 'platformsupport'].includes(v))) {
     return 'support'
   }
 
-  if (roles.value.some(v => ['2', 'master', 'specialist'].includes(v))) {
+  if (roles.value.some(v => [import.meta.env.VITE_ROLE_WORKER || '2', 'master', 'specialist', 'worker'].includes(v))) {
     return 'master'
   }
 
@@ -58,7 +57,7 @@ const roleIcon = computed(() => ({
   admin: ShieldCheck,
   support: HeartHandshake,
   master: Hammer,
-  client: Check
+  client: null
 })[role.value])
 
 const date = (value) =>
@@ -119,6 +118,7 @@ const date = (value) =>
               {{user.username}}
 
               <component
+                v-if="roleIcon"
                 :is="roleIcon"
                 :size="24"
                 class="profile-role-icon"
@@ -130,6 +130,7 @@ const date = (value) =>
               :class="`role-${role}`"
             >
               <component
+                v-if="roleIcon"
                 :is="roleIcon"
                 :size="16"
               />

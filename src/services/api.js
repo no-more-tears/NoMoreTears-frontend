@@ -31,17 +31,19 @@ export class ApiError extends Error {
   }
 }
 
-async function request(path, {
+export async function request(path, {
   method = 'GET',
   body,
   auth = false,
-  retry = true
+  retry = true,
+  responseType = 'json'
 } = {}) {
   const headers = {
-    Accept: 'application/json'
+    Accept: 'application/json',
+    'Accept-Language': 'uk'
   }
 
-  if (body !== undefined) {
+  if (body !== undefined && !(body instanceof FormData)) {
     headers['Content-Type'] = 'application/json'
   }
 
@@ -55,7 +57,7 @@ async function request(path, {
     response = await fetch(`${BASE}${path}`, {
       method,
       headers,
-      body: body === undefined ? undefined : JSON.stringify(body),
+      body: body === undefined ? undefined : body instanceof FormData ? body : JSON.stringify(body),
       cache: 'no-store'
     })
   } catch {
@@ -73,7 +75,8 @@ async function request(path, {
         method,
         body,
         auth,
-        retry: false
+        retry: false,
+        responseType
       })
     } catch {
       saveTokens(null)
@@ -96,7 +99,7 @@ async function request(path, {
       401: 'Неправильні дані входу або доступ заборонено.',
       403: 'Недостатньо прав для цієї дії.',
       404: 'Адресу API не знайдено.',
-      409: 'Користувач із такими даними вже існує.',
+      409: 'Конфлікт даних. Оновіть інформацію та повторіть дію.',
       429: 'Забагато запитів. Спробуйте пізніше.',
       500: 'Помилка сервера. Спробуйте пізніше.'
     }
@@ -107,6 +110,8 @@ async function request(path, {
       response.headers.get('Retry-After')
     )
   }
+
+  if (responseType === 'blob') return response.blob()
 
   if (response.status === 204) return null
 

@@ -1,6 +1,5 @@
-
 <script setup>
-import { ref, computed, onMounted, onUnmounted } from 'vue'
+import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
 import {
   ArrowUpRight,
   Bell,
@@ -12,7 +11,6 @@ import {
   Hammer,
   HeartHandshake,
   ShieldCheck,
-  Check,
   Moon,
   Sun,
   MapPin,
@@ -23,6 +21,9 @@ import {
   Search,
   ClipboardList
 } from 'lucide-vue-next'
+
+import ClientRequests from './components/ClientRequests.vue'
+import { masters, categories as categoriesApi } from './services/masters.js'
 
 const props = defineProps({
   theme: String,
@@ -41,9 +42,9 @@ const menu = ref(null)
 // API повертає масив числових ролей, а не поле role.
 // Налаштуйте індекси відповідно до enum ролей на бекенді.
 const roleIds = {
-  admin: 0,
-  support: 1,
-  master: 2
+  admin: import.meta.env.VITE_ROLE_ADMIN || '0',
+  support: import.meta.env.VITE_ROLE_SUPPORT || '1',
+  master: import.meta.env.VITE_ROLE_WORKER || '2'
 }
 
 const roles = computed(() =>
@@ -65,7 +66,7 @@ const role = computed(() => {
     return 'support'
   }
 
-  if (has('master', roleIds.master, ['master', 'specialist'])) {
+  if (has('master', roleIds.master, ['master', 'specialist', 'worker'])) {
     return 'master'
   }
 
@@ -80,23 +81,61 @@ const RoleIcon = computed(() => ({
   master: Hammer,
   support: HeartHandshake,
   admin: ShieldCheck,
-  client: Check
+  client: null
 })[role.value])
 
 const initials = computed(() =>
   (props.user?.username || 'К')[0].toUpperCase()
 )
 
-const categories = [
-  'Усі послуги',
-  'Сантехніка',
-  'Електрика',
-  'Ремонт техніки',
-  'Клінінг'
-]
+const masterAction = computed(() => ({
+  admin: 'Верифікація майстрів',
+  support: 'Верифікація майстрів',
+  master: 'Кабінет майстра',
+  client: 'Стати майстром'
+})[role.value])
 
-const category = ref(categories[0])
+const avatarUrl = ref('')
+
+watch(() => props.user?.id, async (id, _, onCleanup) => {
+  let cancelled = false
+  let objectUrl = ''
+  avatarUrl.value = ''
+
+  onCleanup(() => {
+    cancelled = true
+    if (objectUrl) URL.revokeObjectURL(objectUrl)
+  })
+
+  if (!id) return
+
+  try {
+    const blob = await masters.photo(id)
+    if (cancelled || !blob.size) return
+    objectUrl = URL.createObjectURL(blob)
+    avatarUrl.value = objectUrl
+  } catch {
+    // Missing or inaccessible photo: display the login initial.
+  }
+}, { immediate: true })
+
+const categories = ref(['Усі послуги'])
+const category = ref('Усі послуги')
+const categoryError = ref('')
+
+async function loadCategories() {
+  categoryError.value = ''
+
+  try {
+    const items = await categoriesApi.list(false)
+    categories.value = ['Усі послуги', ...new Set(items.map(item => item.name))]
+  } catch (error) {
+    categoryError.value = error.message || 'Не вдалося завантажити категорії.'
+  }
+}
+
 const query = ref('')
+const jobTab = ref('available')
 
 const requests = [
   {
@@ -191,6 +230,7 @@ const requests = [
 
 const filtered = computed(() =>
   requests.filter(x =>
+    (jobTab.value === 'mine' ? x.id <= 2 : x.id > 2) &&
     (category.value === 'Усі послуги' || x.category === category.value) &&
     (x.title + x.description + x.city)
       .toLowerCase()
@@ -211,6 +251,7 @@ function escape(e) {
 }
 
 onMounted(() => {
+  loadCategories()
   document.addEventListener('pointerdown', outside)
   document.addEventListener('keydown', escape)
 })
@@ -247,9 +288,9 @@ onUnmounted(() => {
         <div class="feed-header-actions">
           <button
             class="feed-master"
-            @click="emit('navigate','/become-master')"
+            @click="emit('navigate', role === 'client' ? '/become-master' : '/masters')"
           >
-            Стати майстром
+            {{ masterAction }}
             <ArrowUpRight :size="16" />
           </button>
 
@@ -270,8 +311,9 @@ onUnmounted(() => {
               @click="opened=!opened"
             >
               <img
-                v-if="user?.avatar"
-                :src="user.avatar"
+                v-if="avatarUrl"
+                :src="avatarUrl"
+                @error="avatarUrl = ''"
                 alt="Аватар"
               />
 
@@ -294,8 +336,9 @@ onUnmounted(() => {
                 <div class="account-identity">
                   <div class="account-large-avatar">
                     <img
-                      v-if="user?.avatar"
-                      :src="user.avatar"
+                      v-if="avatarUrl"
+                      :src="avatarUrl"
+                @error="avatarUrl = ''"
                       alt="Аватар"
                     />
 
@@ -309,6 +352,7 @@ onUnmounted(() => {
                       {{user?.username || 'Користувач'}}
 
                       <component
+                        v-if="RoleIcon"
                         :is="RoleIcon"
                         :size="17"
                         class="account-role"
@@ -372,6 +416,8 @@ onUnmounted(() => {
     </header>
 
     <main class="feed-main wrap">
+      <ClientRequests v-if="role === 'client'" @navigate="emit('navigate', $event)" />
+      <template v-else-if="role === 'master'">
       <div class="feed-intro">
         <div>
           <div class="feed-kicker">
@@ -381,19 +427,16 @@ onUnmounted(() => {
           <h1>Стрічка заявок</h1>
 
           <p>
-            Переглядайте доступні категорії та приклади заявок.
+            Керуйте своїми замовленнями та знаходьте нові завдання.
           </p>
         </div>
 
-        <button
-          class="feed-create"
-          @click="emit('navigate','/new-request')"
-        >
-          Створити заявку
-          <ArrowUpRight :size="17" />
-        </button>
       </div>
 
+      <div class="request-actions">
+        <button class="feed-create" :aria-pressed="jobTab === 'mine'" @click="jobTab = 'mine'">Мої замовлення</button>
+        <button class="feed-create" :aria-pressed="jobTab === 'available'" @click="jobTab = 'available'">Доступні заявки</button>
+      </div>
       <div class="feed-toolbar">
         <div class="feed-search">
           <Search :size="18" />
@@ -417,6 +460,8 @@ onUnmounted(() => {
           </option>
         </select>
       </div>
+
+      <p v-if="categoryError" role="alert">{{ categoryError }}</p>
 
       <div class="feed-count">
         Заявки
@@ -468,9 +513,9 @@ onUnmounted(() => {
         </div>
       </div>
 
-      <p class="feed-disclaimer">
-        TODO: Це демонстраційна стрічка. Публікація та прийняття реальних заявок будуть доступні після підключення бекенду.
-      </p>
+
+      </template>
+      <p v-else>Перейдіть до панелі верифікації майстрів.</p>
     </main>
   </div>
 </template>

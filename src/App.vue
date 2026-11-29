@@ -1,4 +1,3 @@
-
 <script setup>
 import { ref, onMounted, onUnmounted, computed } from 'vue'
 import Home from './Home.vue'
@@ -6,7 +5,9 @@ import Auth from './Auth.vue'
 import ConfirmEmail from './ConfirmEmail.vue'
 import Legal from './Legal.vue'
 import Feed from './Feed.vue'
+import RequestCreate from './RequestCreate.vue'
 import Profile from './Profile.vue'
+import Masters from './Masters.vue'
 import {
   hasSession,
   getTokens,
@@ -39,7 +40,7 @@ function navigate(url, replace = false) {
     url = '/feed'
   }
 
-  if ((url === '/feed' || url.startsWith('/profile/')) && !user.value) {
+  if ((['/feed', '/become-master', '/masters', '/requests/create', '/new-request'].includes(url) || url.startsWith('/profile/')) && !user.value) {
     url = '/auth'
   }
 
@@ -87,7 +88,7 @@ async function restoreSession() {
   }
 
   if (
-    (path.value === '/feed' || path.value.startsWith('/profile/')) &&
+    (['/feed', '/become-master', '/masters', '/requests/create', '/new-request'].includes(path.value) || path.value.startsWith('/profile/')) &&
     !user.value
   ) {
     navigate('/auth', true)
@@ -106,7 +107,7 @@ function onPopstate() {
 
   if (!loadingSession.value) {
     if (
-      (path.value === '/feed' || path.value.startsWith('/profile/')) &&
+      (['/feed', '/become-master', '/masters', '/requests/create', '/new-request'].includes(path.value) || path.value.startsWith('/profile/')) &&
       !user.value
     ) {
       navigate('/auth', true)
@@ -187,12 +188,27 @@ onUnmounted(() => {
       @logout="logout"
     />
 
+    <RequestCreate
+      v-else-if="['/requests/create', '/new-request'].includes(path) && user"
+      key="request-create"
+      @navigate="navigate"
+    />
+
     <Profile
       v-else-if="page==='profile' && user"
       :key="path"
       :user="user"
       :login="decodeURIComponent(path.slice('/profile/'.length))"
       @navigate="navigate"
+    />
+
+    <Masters
+      v-else-if="['/become-master', '/masters'].includes(path) && user"
+      key="masters"
+      :user="user"
+      :theme="theme"
+      @navigate="navigate"
+      @toggle-theme="toggleTheme"
     />
 
     <Legal

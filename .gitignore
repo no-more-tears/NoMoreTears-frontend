@@ -1,4 +1,3 @@
-
 # Dependencies
 node_modules/
 
@@ -51,3 +50,4 @@ docker-compose.override.yml
 *.swp
 *.swo
 about-project.txt
+*.pem
