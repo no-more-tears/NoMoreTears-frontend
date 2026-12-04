@@ -84,7 +84,6 @@ NoMoreTears-frontend
 - запущений [Backend](https://github.com/no-more-tears/NoMoreTears) (або доступна адреса API)
 
 
-1. Клонуйте репозиторій та встановіть залежності:
 
    ```bash
    git clone https://github.com/no-more-tears/NoMoreTears-frontend.git
@@ -92,7 +91,6 @@ NoMoreTears-frontend
    npm install
    ```
 
-2. Створіть файл `.env` на основі прикладу та вкажіть адресу API:
 
    ```bash
    cp .env.example .env
@@ -106,7 +104,6 @@ NoMoreTears-frontend
    | `VITE_ROLE_WORKER` | Числове значення ролі Worker (`2`). |
    | `VITE_ROLE_CLIENT` | Числове значення ролі Client (`3`). |
 
-3. Згенеруйте локальні сертифікати (dev-сервер працює по HTTPS) у корені проєкту:
 
    ```bash
    mkcert -install
@@ -115,7 +112,6 @@ NoMoreTears-frontend
 
    Після виконання з'являться файли `localhost+2.pem` та `localhost+2-key.pem`, які використовує `vite.config.js`.
 
-4. Запустіть dev-сервер:
 
    ```bash
    npm run dev
