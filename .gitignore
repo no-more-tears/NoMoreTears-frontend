@@ -51,3 +51,5 @@ docker-compose.override.yml
 *.swo
 about-project.txt
 *.pem
+
+docs/

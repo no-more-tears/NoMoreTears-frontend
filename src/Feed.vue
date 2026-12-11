@@ -23,6 +23,9 @@ import {
 } from 'lucide-vue-next'
 
 import ClientRequests from './components/ClientRequests.vue'
+import MasterWorkspace from './components/MasterWorkspace.vue'
+import TrustPanel from './components/TrustPanel.vue'
+import SupportWorkspace from './components/SupportWorkspace.vue'
 import { masters, categories as categoriesApi } from './services/masters.js'
 
 const props = defineProps({
@@ -416,8 +419,16 @@ onUnmounted(() => {
     </header>
 
     <main class="feed-main wrap">
-      <ClientRequests v-if="role === 'client'" @navigate="emit('navigate', $event)" />
+      <template v-if="role === 'client'">
+        <ClientRequests @navigate="emit('navigate', $event)" />
+        <TrustPanel role="client" />
+      </template>
       <template v-else-if="role === 'master'">
+        <MasterWorkspace />
+        <TrustPanel role="master" />
+      </template>
+      <SupportWorkspace v-else-if="['support', 'admin'].includes(role)" :is-administrator="role === 'admin'" />
+      <template v-else-if="false">
       <div class="feed-intro">
         <div>
           <div class="feed-kicker">

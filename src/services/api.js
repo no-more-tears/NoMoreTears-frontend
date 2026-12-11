@@ -3,6 +3,7 @@ const KEY = 'nmt-auth-tokens'
 
 let tokens = null
 let refreshPromise = null
+let refreshTimer = null
 
 try {
   tokens = JSON.parse(sessionStorage.getItem(KEY) || 'null')
@@ -21,6 +22,29 @@ export function saveTokens(value) {
   } else {
     sessionStorage.removeItem(KEY)
   }
+
+  scheduleTokenRefresh()
+}
+
+function scheduleTokenRefresh() {
+  if (refreshTimer) {
+    window.clearTimeout(refreshTimer)
+    refreshTimer = null
+  }
+
+  if (!tokens?.accessToken || !tokens?.refreshToken || !tokens?.accessTokenExpiresAt) return
+
+  const expiresAt = Date.parse(tokens.accessTokenExpiresAt)
+  if (Number.isNaN(expiresAt)) return
+
+  // Refresh a minute before expiry. The minimum prevents a tight loop when a
+  // server returns a token with an unexpectedly short lifetime.
+  const delay = Math.max(5_000, expiresAt - Date.now() - 60_000)
+  refreshTimer = window.setTimeout(() => {
+    refreshTokens().catch(() => {
+      // The next authenticated request will surface the expired-session state.
+    })
+  }, delay)
 }
 
 export class ApiError extends Error {
@@ -184,6 +208,10 @@ export async function refreshTokens() {
       body: { refreshToken: tokens.refreshToken }
     })
       .then(value => {
+        if (!value?.accessToken || !value?.refreshToken) {
+          throw new ApiError('Сервер повернув неповну пару токенів.', 401)
+        }
+
         saveTokens(value)
         return value
       })
@@ -198,6 +226,9 @@ export async function refreshTokens() {
 
   return refreshPromise
 }
+
+// Restore a previously saved session's proactive refresh schedule.
+scheduleTokenRefresh()
 
 export const users = {
   me: () => request('/api/users/me', {

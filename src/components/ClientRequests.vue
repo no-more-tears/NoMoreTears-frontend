@@ -1,6 +1,7 @@
 <script setup>
 import { ref, computed, watch, onMounted } from 'vue'
 import { requests } from '../services/requests.js'
+import { trust } from '../services/trust.js'
 import { categories } from '../services/masters.js'
 import { getLocationByCoordinates } from '../utils/geocoding.js'
 
@@ -19,6 +20,14 @@ const next = ref(false)
 const loading = ref(false)
 const error = ref('')
 const busy = ref(false)
+const selected = ref(null)
+const history = ref([])
+const editDescription = ref('')
+const mediaUrls = ref([])
+const rating = ref(5)
+const reviewComment = ref('')
+const complaintStatement = ref('')
+const complaintFiles = ref([])
 let generation = 0
 const filtered = computed(() => items.value.filter(item => !category.value || item.categoryId === category.value))
 const categoryName = id => catalog.value.find(item => item.id === id)?.name || 'Послуга'
@@ -72,6 +81,59 @@ async function act(item, action, reasonRequired = false) {
   }
 }
 
+async function open(item) {
+  loading.value = true
+  try {
+    selected.value = await requests.detail(item.id)
+    history.value = await requests.history(item.id)
+    editDescription.value = selected.value.description || ''
+    mediaUrls.value.forEach(URL.revokeObjectURL)
+    mediaUrls.value = await Promise.all((selected.value.mediaFiles || []).map(async file => ({
+      id: file.id,
+      name: file.fileName || file.id,
+      url: URL.createObjectURL(await requests.media(selected.value.id, file.id))
+    })))
+  } catch (err) {
+    error.value = err.message
+  } finally {
+    loading.value = false
+  }
+}
+
+async function submitReview() {
+  if (!selected.value || busy.value || !reviewComment.value.trim()) return
+  busy.value = true
+  try {
+    await trust.createReview({ requestId: selected.value.id, rating: Number(rating.value), comment: reviewComment.value.trim() })
+    reviewComment.value = ''
+  } catch (err) { error.value = err.message } finally { busy.value = false }
+}
+
+async function submitComplaint() {
+  if (!selected.value || busy.value || !complaintStatement.value.trim()) return
+  busy.value = true
+  try {
+    const fileIds = []
+    for (const file of complaintFiles.value) fileIds.push((await trust.uploadEvidence(file)).id)
+    await trust.createComplaint({ requestId: selected.value.id, statement: complaintStatement.value.trim(), fileIds })
+    complaintStatement.value = ''
+    complaintFiles.value = []
+  } catch (err) { error.value = err.message } finally { busy.value = false }
+}
+
+async function saveDraft() {
+  if (!selected.value || busy.value || editDescription.value.trim().length < 20) return
+  busy.value = true
+  try {
+    selected.value = await requests.update(selected.value.id, 'description', { description: editDescription.value.trim() })
+    await load()
+  } catch (err) {
+    error.value = err.message
+  } finally {
+    busy.value = false
+  }
+}
+
 watch(status, () => { page.value = 1; load() })
 onMounted(async () => {
   load()
@@ -97,6 +159,7 @@ onMounted(async () => {
       <p>{{ item.location || 'Район визначається…' }}</p>
       <p>{{ new Date(item.createdAt).toLocaleString('uk-UA') }}</p>
       <div class="request-actions">
+        <button class="feed-create" @click="open(item)">Деталі</button>
         <button v-if="item.status === 'Draft'" :disabled="busy" class="feed-create" @click="act(item, 'publish')">Опублікувати</button>
         <button v-if="item.status === 'Draft'" :disabled="busy" class="feed-create" @click="act(item, 'delete')">Видалити чернетку</button>
         <button v-if="item.status === 'Expired'" :disabled="busy" class="feed-create" @click="act(item, 'extend')">Продовжити</button>
@@ -113,4 +176,21 @@ onMounted(async () => {
     <span>Сторінка {{ page }}</span>
     <button class="feed-create" :disabled="!next || loading" @click="page++; load()">Далі</button>
   </div>
+  <section v-if="selected" class="detail-panel">
+    <button class="workspace-close" @click="selected = null">×</button>
+    <h2>Заявка №{{ selected.id.slice(0, 8) }}</h2>
+    <p v-if="selected.address"><strong>Адреса:</strong> {{ selected.address.value }}</p>
+    <template v-if="selected.status === 'Draft'">
+      <label>Опис <textarea v-model="editDescription" minlength="20" maxlength="2000" rows="5" /></label>
+      <div class="request-actions"><button class="feed-create" :disabled="busy || editDescription.trim().length < 20" @click="saveDraft">Зберегти зміни</button></div>
+    </template>
+    <p v-else>{{ selected.description }}</p>
+    <h3>Фотографії</h3>
+    <p v-if="!selected.mediaFiles?.length">Фотографій немає.</p>
+    <div v-else class="media-grid"><a v-for="file in mediaUrls" :key="file.id" :href="file.url" target="_blank" rel="noopener"><img :src="file.url" :alt="file.name" /><span>{{ file.name }}</span></a></div>
+    <h3>Історія статусів</h3>
+    <ol class="history-list"><li v-for="row in history" :key="row.id">{{ statuses[row.to] || row.to }} · {{ new Date(row.occurredAt).toLocaleString('uk-UA') }}<small v-if="row.reason">{{ row.reason }}</small></li></ol>
+    <form v-if="selected.status === 'Completed'" class="workspace-form" @submit.prevent="submitReview"><h3>Відгук про майстра</h3><label>Оцінка<select v-model="rating"><option v-for="value in 5" :key="value" :value="value">{{ value }} / 5</option></select></label><label>Коментар<textarea v-model="reviewComment" maxlength="2000" required rows="3" /></label><button class="feed-create" :disabled="busy">Опублікувати відгук</button></form>
+    <form v-if="['InProgress', 'AwaitingConfirmation', 'Completed', 'Failed'].includes(selected.status)" class="workspace-form" @submit.prevent="submitComplaint"><h3>Подати скаргу</h3><label>Пояснення<textarea v-model="complaintStatement" maxlength="2000" required rows="3" /></label><label>Докази<input type="file" multiple @change="complaintFiles = [...$event.target.files]" /></label><button class="feed-create" :disabled="busy">Надіслати скаргу</button></form>
+  </section>
 </template>
