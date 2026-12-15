@@ -35,10 +35,7 @@ onMounted(async () => {
     state.value = 'error'
     message.value = 'Посилання неповне: відсутній userId або token.'
     return
-  }
-
-  // Один виклик на відкриття сторінки. Не повторюємо автоматично одноразовий токен.
-  try {
+  }  try {
     await identity.confirmEmail({
       userId,
       token

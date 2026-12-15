@@ -84,10 +84,10 @@ onBeforeUnmount(() => {
 <template>
   <article class="review-document">
     <strong>{{ translateEnum(document.kind) }}</strong>
-    <small>{{ document.fileName || 'Документ' }}</small>
+    <small>{{ document.fileName || (document.uploadedAt ? new Date(document.uploadedAt).toLocaleString('uk-UA') : 'Документ') }}</small>
     <img v-if="url && mime.startsWith('image/')" :src="url" alt="Документ майстра" />
     <iframe v-else-if="url && mime === 'application/pdf'" :src="url" title="PDF документа" />
-    <a v-if="url" :href="url" :download="document.fileName || 'document'">Завантажити оригінал</a>
+    <a v-if="url" :href="url" :download="document.fileName || `${document.kind === 'Identity' ? 'identity' : 'qualification'}-${String(document.id).slice(0, 8)}.${{ 'application/pdf': 'pdf', 'image/jpeg': 'jpg', 'image/png': 'png' }[document.contentType] || 'bin'}`">Завантажити оригінал</a>
     <p role="status">{{ status }}</p>
     <details v-if="text">
       <summary>Розпізнаний текст</summary>

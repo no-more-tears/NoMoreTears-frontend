@@ -1,6 +1,10 @@
 
 <script setup>
-import { computed } from 'vue'
+import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { trust } from './services/trust.js'
+import { requests } from './services/requests.js'
+import { masters } from './services/masters.js'
+import { primaryRole } from './utils/roles.js'
 import {
   ArrowLeft,
   CalendarDays,
@@ -23,28 +27,7 @@ const emit = defineEmits(['navigate'])
 const own = computed(() =>
   !!props.user?.username &&
   props.user.username.toLowerCase() === props.login.toLowerCase()
-)
-
-// Role IDs must be checked against the server's actual enum before production.
-const roles = computed(() =>
-  (props.user?.roles || []).map(v => String(v).toLowerCase())
-)
-
-const role = computed(() => {
-  if (roles.value.some(v => [import.meta.env.VITE_ROLE_ADMIN || '0', 'admin', 'administrator', 'platformadministrator'].includes(v))) {
-    return 'admin'
-  }
-
-  if (roles.value.some(v => [import.meta.env.VITE_ROLE_SUPPORT || '1', 'support', 'platformsupport'].includes(v))) {
-    return 'support'
-  }
-
-  if (roles.value.some(v => [import.meta.env.VITE_ROLE_WORKER || '2', 'master', 'specialist', 'worker'].includes(v))) {
-    return 'master'
-  }
-
-  return 'client'
-})
+)const role = computed(() => primaryRole(props.user))
 
 const roleName = computed(() => ({
   admin: 'Адміністратор',
@@ -58,7 +41,24 @@ const roleIcon = computed(() => ({
   support: HeartHandshake,
   master: Hammer,
   client: null
-})[role.value])
+})[role.value])const stats = ref(null)
+const completed = ref([])
+const avatarUrl = ref('')
+let disposed = false
+onMounted(async () => {
+  if (!own.value) return
+  try {
+    const blob = await masters.photo(props.user.id)
+    if (!disposed && blob.size) avatarUrl.value = URL.createObjectURL(blob)
+  } catch {}
+  if (role.value !== 'master') return
+  try { stats.value = await trust.masterProfile(props.user.id) } catch {  }
+  try { completed.value = (await requests.jobs(1, 'Completed', 6)).items || [] } catch {  }
+})
+onUnmounted(() => {
+  disposed = true
+  if (avatarUrl.value) URL.revokeObjectURL(avatarUrl.value)
+})
 
 const date = (value) =>
   value
@@ -99,8 +99,9 @@ const date = (value) =>
         <div class="profile-hero">
           <div class="profile-avatar">
             <img
-              v-if="user.avatar"
-              :src="user.avatar"
+              v-if="avatarUrl"
+              :src="avatarUrl"
+              @error="avatarUrl = ''"
               alt="Аватар користувача"
             />
 
@@ -173,13 +174,13 @@ const date = (value) =>
               <div class="profile-stat">
                 <Star :size="22" />
                 <span>Рейтинг</span>
-                <strong>Немає даних</strong>
+                <strong>{{ stats?.averageRating != null ? `${stats.averageRating.toFixed(1)} / 5 (${stats.verifiedReviews})` : 'Немає даних' }}</strong>
               </div>
 
               <div class="profile-stat">
                 <ClipboardCheck :size="22" />
                 <span>Виконано замовлень</span>
-                <strong>Немає даних</strong>
+                <strong>{{ stats ? stats.completedRequests : 'Немає даних' }}</strong>
               </div>
             </div>
           </section>
@@ -187,19 +188,30 @@ const date = (value) =>
           <section class="profile-section">
             <h2>Останні 6 виконаних замовлень</h2>
 
-            <div class="profile-empty">
+            <div v-if="completed.length" class="profile-facts">
+              <div v-for="job in completed" :key="job.id" class="profile-fact">
+                <ClipboardCheck :size="20" />
+                <div>
+                  <span>Заявка №{{ job.id.slice(0, 8) }}</span>
+                  <strong>{{ date(job.lastUpdatedAt || job.createdAt) }}</strong>
+                </div>
+              </div>
+            </div>
+
+            <div v-else class="profile-empty">
               <ClipboardCheck :size="26" />
 
               <p>
-                Історія замовлень поки недоступна.
+                Виконаних замовлень ще немає.
               </p>
-
-              <small>
-                Для відображення потрібен ендпоінт замовлень майстра.
-              </small>
             </div>
           </section>
         </template>
+
+        <div v-if="user.id" class="profile-uid">
+          <span>UID користувача</span>
+          <code>{{ user.id }}</code>
+        </div>
       </template>
 
       <section
@@ -211,9 +223,7 @@ const date = (value) =>
         <h1>Профіль недоступний</h1>
 
         <p>
-          Публічний перегляд профілю
-          <strong>{{login}}</strong>
-          потребує окремого API для отримання користувача за логіном.
+          Публічний перегляд чужого профілю, на жаль, недоступний для звичайного користувача.
         </p>
 
         <a

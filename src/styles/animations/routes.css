@@ -1,5 +1,5 @@
 
-/* Route transitions */
+
 .page-fade-enter-active,
 .page-fade-leave-active {
   transition: opacity .24s ease, transform .24s ease;

@@ -111,13 +111,15 @@ async function submit(publish) {
         <p>Оберіть точку на карті. Координати будуть збережені автоматично.</p>
         <ServiceAreaMap :latitude="point?.latitude ?? 49.0" :longitude="point?.longitude ?? 31.0" :radius="0" :selected="!!point" @select="select" />
         <label>Адреса<input v-model="address" required :placeholder="locating ? 'Визначаємо адресу…' : 'Вулиця, будинок, квартира'" /></label>
-        <label>Фотографії<input type="file" multiple accept="image/jpeg,image/png,image/webp,image/heic" @change="choose" /></label>
       </fieldset>
+      
+      <label>Фотографії<input type="file" multiple accept="image/jpeg,image/png,image/webp,image/heic" :disabled="busy" @change="choose" /></label>
+      <p v-if="draft" class="workspace-notice">Чернетку збережено. Можна додати фото ще раз і продовжити.</p>
       <p v-if="error" role="alert" class="request-error">{{ error }}</p>
       <p v-if="progress" role="status">{{ progress }}</p>
       <div class="request-actions">
-        <button type="button" class="feed-create" :disabled="busy || locating || !!draft" @click="submit(false)">Зберегти чернетку</button>
-        <button class="feed-create" :disabled="busy || locating || !!draft">Опублікувати</button>
+        <button type="button" class="feed-create" :disabled="busy || locating" @click="submit(false)">Зберегти чернетку</button>
+        <button class="feed-create" :disabled="busy || locating">Опублікувати</button>
       </div>
     </form>
   </main>

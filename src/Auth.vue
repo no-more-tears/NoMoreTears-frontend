@@ -29,7 +29,6 @@ const email = ref('')
 const password = ref('')
 const confirm = ref('')
 const username = ref('')
-const name = ref('')
 const showPassword = ref(false)
 const busy = ref(false)
 const notice = ref('')
@@ -79,7 +78,7 @@ async function finishLogin(value) {
     const profile = await users.me()
     emit('signed-in', profile)
   } catch (e) {
-    saveTokens(null)
+    saveTokens(null)    identity.logout(value.refreshToken).catch(() => {})
     throw e
   }
 }
@@ -97,6 +96,9 @@ async function submit() {
 
   if (['register', 'reset'].includes(mode.value) && password.value.length < 8) {
     notice.value = 'Пароль має містити щонайменше 8 символів.'
+    return
+  }  if (['register', 'reset'].includes(mode.value) && !(/[A-Z]/.test(password.value) && /[a-z]/.test(password.value) && /\d/.test(password.value) && /[^A-Za-z0-9]/.test(password.value))) {
+    notice.value = 'Пароль має містити великі й малі літери, цифру та спеціальний символ.'
     return
   }
 

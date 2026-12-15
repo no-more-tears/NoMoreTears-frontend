@@ -25,6 +25,7 @@ export const trust = {
   decideIncident: (incidentId, body) => call(`${root}/support/incidents/${id(incidentId)}/decision`, 'POST', body),
   decideAppeal: (incidentId, body) => call(`${root}/support/incidents/${id(incidentId)}/appeal-decision`, 'POST', body),
   imposeSanction: (incidentId, body) => call(`${root}/support/incidents/${id(incidentId)}/sanctions`, 'POST', body),
+  evidenceFile: (incidentId, evidenceId, fileIndex) => call(`${root}/support/incidents/${id(incidentId)}/evidence/${id(evidenceId)}/files/${fileIndex}`, 'GET', undefined, 'blob'),
   supportSanctions: (filters = {}) => call(`${root}/support/sanctions?${page(filters)}`),
   liftSanction: (sanctionId, justification) => call(`${root}/support/sanctions/${id(sanctionId)}/lift`, 'POST', { justification }),
   supportMeasures: (filters = {}) => call(`${root}/support/measures?${page(filters)}`),

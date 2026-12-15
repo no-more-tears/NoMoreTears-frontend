@@ -119,6 +119,21 @@
   padding: 29px 0 38px;
 }
 
+.profile-uid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  padding: 22px 0;
+  border-top: 1px solid var(--border);
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.profile-uid code {
+  overflow-wrap: anywhere;
+  color: var(--text);
+}
+
 .profile-section h2 {
   font-size: 19px;
   letter-spacing: -.025em;
@@ -208,6 +223,7 @@
 .profile-unavailable h1 {
   color: var(--text);
   font-size: 26px;
+  letter-spacing: normal;
 }
 
 .profile-unavailable .profile-back {

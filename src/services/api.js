@@ -12,7 +12,13 @@ try {
 }
 
 export const getTokens = () => tokens
-export const hasSession = () => Boolean(tokens?.refreshToken)
+export const hasSession = () => Boolean(tokens?.refreshToken)const channel = typeof BroadcastChannel === 'undefined' ? null : new BroadcastChannel('nmt-auth')
+
+channel?.addEventListener('message', ({ data }) => {
+  if (data?.type === 'rotated' && data.previous && tokens?.refreshToken === data.previous) {
+    saveTokens(data.tokens)
+  }
+})
 
 export function saveTokens(value) {
   tokens = value
@@ -24,6 +30,9 @@ export function saveTokens(value) {
   }
 
   scheduleTokenRefresh()
+}function expireSession() {
+  saveTokens(null)
+  window.dispatchEvent(new CustomEvent('nmt:session-expired'))
 }
 
 function scheduleTokenRefresh() {
@@ -35,15 +44,9 @@ function scheduleTokenRefresh() {
   if (!tokens?.accessToken || !tokens?.refreshToken || !tokens?.accessTokenExpiresAt) return
 
   const expiresAt = Date.parse(tokens.accessTokenExpiresAt)
-  if (Number.isNaN(expiresAt)) return
-
-  // Refresh a minute before expiry. The minimum prevents a tight loop when a
-  // server returns a token with an unexpectedly short lifetime.
-  const delay = Math.max(5_000, expiresAt - Date.now() - 60_000)
+  if (Number.isNaN(expiresAt)) return  const delay = Math.max(5_000, expiresAt - Date.now() - 60_000)
   refreshTimer = window.setTimeout(() => {
-    refreshTokens().catch(() => {
-      // The next authenticated request will surface the expired-session state.
-    })
+    refreshTokens().catch(() => {    })
   }, delay)
 }
 
@@ -94,18 +97,24 @@ export async function request(path, {
   if (response.status === 401 && auth && retry && tokens?.refreshToken) {
     try {
       await refreshTokens()
-
-      return request(path, {
-        method,
-        body,
-        auth,
-        retry: false,
-        responseType
-      })
-    } catch {
-      saveTokens(null)
-      throw new ApiError('Сесія завершилася. Увійдіть повторно.', 401)
+    } catch (err) {
+      if (err.status === 401 || err.status === 400) {
+        throw new ApiError('Сесія завершилася. Увійдіть повторно.', 401)
+      }      throw err
     }
+
+    return request(path, {
+      method,
+      body,
+      auth,
+      retry: false,
+      responseType
+    })
+  }
+
+  if (response.status === 401 && auth && retry && !tokens?.refreshToken) {
+    expireSession()
+    throw new ApiError('Сесія завершилася. Увійдіть повторно.', 401)
   }
 
   if (!response.ok) {
@@ -203,22 +212,9 @@ export async function refreshTokens() {
   }
 
   if (!refreshPromise) {
-    refreshPromise = request('/api/identity/refresh', {
-      method: 'POST',
-      body: { refreshToken: tokens.refreshToken }
-    })
-      .then(value => {
-        if (!value?.accessToken || !value?.refreshToken) {
-          throw new ApiError('Сервер повернув неповну пару токенів.', 401)
-        }
+    const requested = tokens.refreshToken
 
-        saveTokens(value)
-        return value
-      })
-      .catch(err => {
-        saveTokens(null)
-        throw err
-      })
+    refreshPromise = withRefreshLock(() => rotateTokens(requested))
       .finally(() => {
         refreshPromise = null
       })
@@ -227,30 +223,94 @@ export async function refreshTokens() {
   return refreshPromise
 }
 
-// Restore a previously saved session's proactive refresh schedule.
-scheduleTokenRefresh()
+function withRefreshLock(action) {
+  return navigator.locks?.request
+    ? navigator.locks.request('nmt-auth-refresh', action)
+    : action()
+}
+
+async function rotateTokens(requested) {
+  const previous = tokens?.refreshToken
+
+  if (!previous) {
+    throw new ApiError('Немає активної сесії.', 401)
+  }  if (previous !== requested) {
+    return tokens
+  }
+
+  let value
+
+  try {
+    value = await request('/api/identity/refresh', {
+      method: 'POST',
+      body: { refreshToken: previous }
+    })
+  } catch (err) {    if (tokens?.refreshToken && tokens.refreshToken !== previous) {
+      return tokens
+    }    if (err.status === 401 || err.status === 400) {
+      if (tokens?.refreshToken === previous) expireSession()
+    }
+
+    throw err
+  }
+
+  if (!value?.accessToken || !value?.refreshToken) {
+    throw new ApiError('Сервер повернув неповну пару токенів.', 502)
+  }  if (tokens?.refreshToken !== previous) {
+    return tokens
+  }
+
+  saveTokens(value)
+
+  if (channel) {
+    channel.postMessage({ type: 'rotated', previous, tokens: value })    await new Promise(resolve => window.setTimeout(resolve, 200))
+  }
+
+  return value
+}async function passwordRequest(path, options) {
+  const expiresAt = Date.parse(tokens?.accessTokenExpiresAt || '')
+
+  if (tokens?.refreshToken && (Number.isNaN(expiresAt) || expiresAt - Date.now() < 60_000)) {
+    await refreshTokens()
+  }
+
+  return request(path, { ...options, auth: true, retry: false })
+}scheduleTokenRefresh()
 
 export const users = {
+  updateRoles: (id, roles) => request(`/api/users/${encodeURIComponent(id)}/roles`, {
+    method: 'PUT',
+    body: { roles },
+    auth: true
+  }),
+
+  activate: id => request(`/api/users/${encodeURIComponent(id)}/activate`, {
+    method: 'POST',
+    auth: true
+  }),
+
+  deactivate: id => request(`/api/users/${encodeURIComponent(id)}/deactivate`, {
+    method: 'POST',
+    auth: true
+  }),
+
   me: () => request('/api/users/me', {
     auth: true
   }),
 
-  verifyPassword: password => request('/api/users/me/verify-password', {
+  verifyPassword: password => passwordRequest('/api/users/me/verify-password', {
     method: 'POST',
-    body: { password },
-    auth: true
+    body: { password }
   }),
 
-  changePassword: data => request('/api/users/me/change-password', {
+  changePassword: data => passwordRequest('/api/users/me/change-password', {
     method: 'POST',
-    body: data,
-    auth: true
+    body: data
   }),
 
-  setMfa: data => request('/api/users/me/mfa', {
+  setMfa: data => passwordRequest('/api/users/me/mfa', {
     method: 'PUT',
-    body: data,
-    auth: true
+    body: data
   }),
 
   sessions: () => request('/api/users/me/sessions', {

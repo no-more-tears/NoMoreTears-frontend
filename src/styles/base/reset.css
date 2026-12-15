@@ -60,3 +60,31 @@ a:focus-visible {
   padding-right: 32px;
   margin: 0 auto;
 }
+html {
+  scrollbar-color: color-mix(in srgb, var(--muted) 65%, transparent) var(--bg);
+  scrollbar-width: thin;
+}
+
+* {
+  scrollbar-color: color-mix(in srgb, var(--muted) 65%, transparent) var(--surface2);
+  scrollbar-width: thin;
+}
+
+*::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+*::-webkit-scrollbar-track {
+  background: var(--surface2);
+}
+
+*::-webkit-scrollbar-thumb {
+  border: 3px solid var(--surface2);
+  border-radius: 10px;
+  background: var(--muted);
+}
+
+*::-webkit-scrollbar-thumb:hover {
+  background: var(--accent);
+}

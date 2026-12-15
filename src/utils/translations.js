@@ -52,7 +52,15 @@ const labels = Object.freeze({
   WaveOneExclusion: 'Виключення з першої хвилі',
   Cooldown: 'Охолодження',
   AcceptanceThrottle: 'Обмеження частоти прийняття',
-  StepUpVerification: 'Додаткова перевірка'
+  StepUpVerification: 'Додаткова перевірка',
+  PendingReview: 'Очікує перевірки',
+  Escalated: 'Передано на розгляд',
+  Confirmed: 'Підтверджено',
+  Lifted: 'Знято',
+  Accepted: 'Прийнято',
+  Withdrawn: 'Відкликано',
+  NoShow: 'Неявка',
+  MasterRefusal: 'Відмова майстра'
 })
 
 export function translateEnum(value) {

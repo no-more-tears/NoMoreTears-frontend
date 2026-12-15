@@ -8,10 +8,12 @@ import Feed from './Feed.vue'
 import RequestCreate from './RequestCreate.vue'
 import Profile from './Profile.vue'
 import Masters from './Masters.vue'
+import Settings from './Settings.vue'
 import {
   hasSession,
   getTokens,
   saveTokens,
+  refreshTokens,
   identity,
   users
 } from './services/api.js'
@@ -21,6 +23,9 @@ const theme = ref(localStorage.getItem('nmt-theme') === 'light' ? 'light' : 'dar
 const user = ref(null)
 const loadingSession = ref(true)
 
+const authPaths = ['/auth', '/reset-password']
+const protectedPaths = ['/feed', '/become-master', '/masters', '/requests/create', '/new-request', '/settings']
+
 const page = computed(() =>
   path.value === '/confirm-email'
     ? 'confirm-email'
@@ -28,21 +33,21 @@ const page = computed(() =>
       ? 'profile'
       : path.value === '/feed'
         ? 'feed'
-        : ['/auth', '/confirm-email', '/reset-password'].includes(path.value)
+        : authPaths.includes(path.value)
           ? 'auth'
           : ['/privacy', '/terms', '/cookies'].includes(path.value)
             ? 'legal'
             : 'home'
 )
 
-function navigate(url, replace = false) {
-  if (['/auth', '/reset-password'].includes(url) && user.value) {
-    url = '/feed'
-  }
+function resolveAccess(url) {
+  if (user.value && authPaths.includes(url)) return '/feed'
+  if (!user.value && (protectedPaths.includes(url) || url.startsWith('/profile/'))) return '/auth'
+  return url
+}
 
-  if ((['/feed', '/become-master', '/masters', '/requests/create', '/new-request'].includes(url) || url.startsWith('/profile/')) && !user.value) {
-    url = '/auth'
-  }
+function navigate(url, replace = false) {
+  url = resolveAccess(url)
 
   if (url !== path.value) {
     if (replace) {
@@ -81,47 +86,45 @@ async function restoreSession() {
   if (hasSession()) {
     try {
       user.value = await users.me()
-    } catch {
-      saveTokens(null)
+    } catch (e) {      if ([401, 403, 404].includes(e.status)) saveTokens(null)
       user.value = null
     }
   }
 
-  if (
-    (['/feed', '/become-master', '/masters', '/requests/create', '/new-request'].includes(path.value) || path.value.startsWith('/profile/')) &&
-    !user.value
-  ) {
-    navigate('/auth', true)
-  } else if (
-    user.value &&
-    ['/auth', '/reset-password'].includes(path.value)
-  ) {
-    navigate('/feed', true)
-  }
-
+  navigate(path.value, true)
   loadingSession.value = false
 }
 
 function onPopstate() {
   path.value = window.location.pathname
 
-  if (!loadingSession.value) {
-    if (
-      (['/feed', '/become-master', '/masters', '/requests/create', '/new-request'].includes(path.value) || path.value.startsWith('/profile/')) &&
-      !user.value
-    ) {
-      navigate('/auth', true)
-    } else if (
-      user.value &&
-      ['/auth', '/reset-password'].includes(path.value)
-    ) {
-      navigate('/feed', true)
-    }
-  }
+  if (!loadingSession.value) navigate(path.value, true)
 }
 
 function onNavigate(e) {
   navigate(e.detail)
+}function onSessionExpired() {
+  if (!user.value) return
+  user.value = null
+  navigate('/auth', true)
+}function signedOut() {
+  saveTokens(null)
+  user.value = null
+  navigate('/auth')
+}async function onReloadUser(e) {
+  if (!user.value) return
+
+  try {
+    if (e?.detail?.refreshToken) await refreshTokens()
+    user.value = await users.me()
+  } catch (err) {
+    console.warn('Не вдалося оновити дані користувача:', err.message)
+  }
+}function onNotifications(e) {
+  const types = ['masters.verification.verified', 'masters.verification.restored']
+  if ((e.detail || []).some(item => types.includes(item.type))) {
+    onReloadUser({ detail: { refreshToken: true } })
+  }
 }
 
 function toggleTheme() {
@@ -139,11 +142,17 @@ onMounted(() => {
   restoreSession()
   window.addEventListener('popstate', onPopstate)
   window.addEventListener('nmt:navigate', onNavigate)
+  window.addEventListener('nmt:session-expired', onSessionExpired)
+  window.addEventListener('nmt:reload-user', onReloadUser)
+  window.addEventListener('nmt:notifications', onNotifications)
 })
 
 onUnmounted(() => {
   window.removeEventListener('popstate', onPopstate)
   window.removeEventListener('nmt:navigate', onNavigate)
+  window.removeEventListener('nmt:session-expired', onSessionExpired)
+  window.removeEventListener('nmt:reload-user', onReloadUser)
+  window.removeEventListener('nmt:notifications', onNotifications)
 })
 </script>
 
@@ -209,6 +218,16 @@ onUnmounted(() => {
       :theme="theme"
       @navigate="navigate"
       @toggle-theme="toggleTheme"
+    />
+
+    <Settings
+      v-else-if="path === '/settings' && user"
+      key="settings"
+      :user="user"
+      :theme="theme"
+      @navigate="navigate"
+      @toggle-theme="toggleTheme"
+      @signed-out="signedOut"
     />
 
     <Legal

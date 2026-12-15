@@ -1,4 +1,4 @@
-/* Styles are imported in cascade order to preserve the original design. */
+
 @import "./base/reset.css";
 @import "./components/header.css";
 @import "./pages/home.css";
@@ -17,3 +17,4 @@
 @import "./pages/review.css";
 @import "./pages/requests.css";
 @import "./pages/workspace.css";
+@import "./pages/admin.css";
